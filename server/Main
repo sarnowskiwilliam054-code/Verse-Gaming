@@ -1,0 +1,39 @@
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const userManager = require('./userManager');
+const gameManager = require('./gameManager');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server);
+
+app.use(express.json());
+app.use(express.static('../client')); // serve client
+app.use('/studio', express.static('../studio')); // serve studio
+
+// User routes
+app.post('/register', (req, res) => userManager.register(req, res));
+app.post('/login', (req, res) => userManager.login(req, res));
+
+// Game routes
+app.get('/games', (req, res) => res.json(gameManager.getGames()));
+app.post('/games/save', (req, res) => gameManager.saveGame(req, res));
+
+io.on('connection', socket => {
+    console.log('User connected:', socket.id);
+
+    socket.on('joinGame', gameId => {
+        socket.join(gameId);
+        socket.emit('gameData', gameManager.loadGame(gameId));
+    });
+
+    socket.on('updateGame', ({ gameId, data }) => {
+        gameManager.updateGame(gameId, data);
+        io.to(gameId).emit('gameData', data);
+    });
+
+    socket.on('disconnect', () => console.log('User disconnected'));
+});
+
+server.listen(3000, () => console.log('Verse Gaming Server running on port 3000'));
